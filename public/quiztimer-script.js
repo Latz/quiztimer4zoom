@@ -687,11 +687,11 @@ document.onreadystatechange = async () => {
 				// Offset for tightening two-digit numbers 10-19: digits in Arial are
 				// tabular (fixed advance width), so drawing the second digit at its
 				// natural start position produces the same spacing as default
-				// fillText — no visual tightening. Pull it in by ~15% of its own
+				// fillText — no visual tightening. Pull it in by ~20% of its own
 				// advance width instead so 19-10 read visibly closer than default.
 				const width1 = gui.ctx.measureText('1').width;
 				const width8 = gui.ctx.measureText('8').width;
-				secondDigitOffset18 = width1 - width8 * 0.15;
+				secondDigitOffset18 = width1 - width8 * 0.2;
 
 				lastCanvasBoxSize = quiztimerOptions.boxSize;
 			}
