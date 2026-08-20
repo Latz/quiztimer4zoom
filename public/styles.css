@@ -353,7 +353,6 @@ body.dark-mode .modal-close:hover {
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
-	color: #000000;
 }
 
 .tab-button:hover {
@@ -362,7 +361,7 @@ body.dark-mode .modal-close:hover {
 }
 
 .tab-button[aria-selected='true'] {
-	color: #000000;
+	color: var(--tab-text-active);
 	background-color: var(--tab-selected-bg);
 	font-weight: 600;
 	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
@@ -370,7 +369,7 @@ body.dark-mode .modal-close:hover {
 
 .tab-button[aria-selected='true']:hover {
 	background-color: var(--tab-selected-bg);
-	color: #000000;
+	color: var(--tab-text-active);
 	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
 
@@ -947,10 +946,20 @@ body.dark-mode .number,
 body.dark-mode .background,
 body.dark-mode label,
 body.dark-mode .transparencyLabel,
-body.dark-mode .sliderLabel {
+body.dark-mode .sliderLabel,
+body.dark-mode #val_timerSize_container {
 	color: #888;
 }
 
 body.dark-mode hr {
 	border-color: var(--border-color);
+}
+
+body.dark-mode .about-footer {
+	color: #999;
+	border-top-color: var(--border-color);
+}
+
+body.dark-mode .progress-fill {
+	background: #888;
 }

@@ -170,6 +170,9 @@ document.onreadystatechange = async () => {
 		/** @type {number} X offset (from posX) at which the second digit of "18" naturally starts */
 		let secondDigitOffset18 = 0;
 
+		/** @type {number} Rightward shift applied to both digits of 10-19 so the tightened pair stays centered on posX */
+		let tightenShift = 0;
+
 		/** @type {number|null} boxSize the canvas/font were last sized for, to skip redundant recalculation when only position changes */
 		let lastCanvasBoxSize = null;
 
@@ -692,6 +695,10 @@ document.onreadystatechange = async () => {
 				const width1 = gui.ctx.measureText('1').width;
 				const width8 = gui.ctx.measureText('8').width;
 				secondDigitOffset18 = width1 - width8 * 0.2;
+				// posX assumes a full-width pair (as wide as "88"); tightening
+				// makes the pair narrower by (width1 - secondDigitOffset18), so
+				// shift both digits right by half that to re-center the pair.
+				tightenShift = (width1 - secondDigitOffset18) / 2;
 
 				lastCanvasBoxSize = quiztimerOptions.boxSize;
 			}
@@ -774,8 +781,9 @@ document.onreadystatechange = async () => {
 		 */
 		function drawTightTwoDigit(ctx, time, x, y) {
 			const str = String(time);
-			ctx.fillText(str[0], x, y);
-			ctx.fillText(str[1], x + secondDigitOffset18, y);
+			const shiftedX = x + tightenShift;
+			ctx.fillText(str[0], shiftedX, y);
+			ctx.fillText(str[1], shiftedX + secondDigitOffset18, y);
 		}
 
 		/**
