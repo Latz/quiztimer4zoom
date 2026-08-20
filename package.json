@@ -19,7 +19,7 @@
 	"description": "",
 	"dependencies": {
 		"@edge-runtime/cookies": "^5.0.0",
-		"@zoom/appssdk": "^0.16.28",
+		"@zoom/appssdk": "^0.16.41",
 		"axios": "^1.7.7",
 		"cookie": "^1.0.0",
 		"cookie-parser": "^1.4.6",
