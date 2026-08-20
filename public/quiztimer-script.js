@@ -547,7 +547,10 @@ document.onreadystatechange = async () => {
 			// Initialize the Zoom SDK with the given capabilities
 			const configResult = await zoomSdk.config({
 				version: '0.16.19',
-				popoutSize: { width: 322, height: 350 },
+				// Smallest size the Zoom SDK allows on either platform (Windows
+				// min 336x342, Mac min 320x760) — requesting anything smaller
+				// than a platform's floor just gets clamped up to it anyway.
+				popoutSize: { width: 336, height: 760 },
 				capabilities: [
 					'authorize',
 					'onAuthorized',
