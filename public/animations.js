@@ -102,6 +102,100 @@ const Animations = {
 		return drawResult.imageId;
 	},
 
+	// Draw a frame with independent X/Y scale transform, for squash/stretch
+	// effects. bgColor/fgColor are resolved once by the caller before the
+	// frame loop, since color state is invariant across all frames of a
+	// single transition.
+	async drawFrameWithSquash(canvas, ctx, time, scaleX, scaleY, bgColor, fgColor, options) {
+		const { backgroundTransparency, numberTransparency, posX, posY, secondDigitOffset18, x, y, zoomSdk, zIndex } = options;
+
+		const bgAlpha = (100 - backgroundTransparency) / 100;
+		const fgAlpha = (100 - numberTransparency) / 100;
+		const bgColorWithAlpha = this.hexToRgba(bgColor, bgAlpha);
+		const fgColorWithAlpha = this.hexToRgba(fgColor, fgAlpha);
+
+		// Clear canvas
+		ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+		// Draw background at full, unscaled size — only the number bounces
+		ctx.fillStyle = bgColorWithAlpha;
+		ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+		// Save context state
+		ctx.save();
+
+		// Apply squash/stretch transform centered on the digit's own anchor
+		// point, not the canvas center, so it bounces in place rather than
+		// drifting toward the canvas middle as it scales.
+		ctx.translate(posX, posY);
+		ctx.scale(scaleX, scaleY);
+		ctx.translate(-posX, -posY);
+
+		// Draw text
+		ctx.fillStyle = fgColorWithAlpha;
+		if (time >= 10 && time <= 19) {
+			const str = String(time);
+			ctx.fillText(str[0], posX, posY);
+			ctx.fillText(str[1], posX + secondDigitOffset18, posY);
+		} else {
+			ctx.fillText(time, posX, posY);
+		}
+
+		// Restore context
+		ctx.restore();
+
+		// Get image data and send to SDK
+		const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+
+		const drawResult = await zoomSdk.drawImage({
+			imageData,
+			zIndex,
+			x,
+			y,
+		});
+
+		return drawResult.imageId;
+	},
+
+	// Bounce/squash animation on number change (4 frames): squashes wide and
+	// short, then stretches tall and narrow past 100%, then settles back —
+	// a springier alternative to the uniform-scale pulse. Settles fully back
+	// to 1.0/1.0 within its own short, fixed-timing window for the same
+	// reason pulseTransition does (see its comment below): each frame is a
+	// real Zoom SDK round-trip with variable latency, so relying on the next
+	// second's tick to reset the shape would land at an unpredictable moment.
+	async bounceTransition(canvas, ctx, time, options) {
+		const frames = 4;
+		const frameDelay = 30;
+		const scalesX = [0.85, 1.12, 0.97, 1.0];
+		const scalesY = [1.2, 0.9, 1.02, 1.0];
+
+		const colors = options.getColorsForState(options.getColorState(time));
+		const fgColor = colors.number;
+		const bgColor = colors.background;
+
+		for (let i = 0; i < frames; i++) {
+			const newImageId = await this.drawFrameWithSquash(canvas, ctx, time, scalesX[i], scalesY[i], bgColor, fgColor, options);
+
+			// Clear the previous frame now that the new one has drawn — Zoom's
+			// overlay stacks images rather than replacing them in place, so
+			// every intermediate frame needs its own clear.
+			if (options.prevImageId !== '0') {
+				options.zoomSdk.clearImage({ imageId: options.prevImageId });
+			}
+			options.prevImageId = newImageId;
+
+			// Wait before next frame (except on last frame)
+			if (i < frames - 1) {
+				await new Promise(resolve => setTimeout(resolve, frameDelay));
+			}
+		}
+
+		// Update cache tracking
+		options.lastDrawnTime = time;
+		options.lastColorState = options.getColorState(time);
+	},
+
 	// Pulse animation on number change (3 frames: 100% -> 110% -> 100%).
 	// Trimming the settle-back frame (to save one SDK round-trip) left the
 	// number stuck enlarged until the next second's tick reset it — and since

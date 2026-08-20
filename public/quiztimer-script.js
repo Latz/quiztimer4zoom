@@ -88,6 +88,9 @@ const shakeAnimation = JSON.parse(localStorage.getItem('shakeAnimation')) !== fa
 /** @type {boolean} Enable blinking animation at timeout */
 const blinkAnimation = JSON.parse(localStorage.getItem('blinkAnimation')) !== false; // Default to true
 
+/** @type {boolean} Enable bounce/squash animation on time changes */
+const bounceAnimation = JSON.parse(localStorage.getItem('bounceAnimation')) === true; // Default to false
+
 /**
  * @typedef {Object} QuiztimerOptions
  * @property {string} position - Timer position on screen
@@ -104,6 +107,7 @@ const blinkAnimation = JSON.parse(localStorage.getItem('blinkAnimation')) !== fa
  * @property {boolean} pulseAnimation - Enable pulse animation
  * @property {boolean} shakeAnimation - Enable shake animation
  * @property {boolean} blinkAnimation - Enable blinking animation at timeout
+ * @property {boolean} bounceAnimation - Enable bounce/squash animation on time changes
  */
 const quiztimerOptions = {
 	position,
@@ -120,6 +124,7 @@ const quiztimerOptions = {
 	pulseAnimation,
 	shakeAnimation,
 	blinkAnimation,
+	bounceAnimation,
 };
 
 /** @type {{height: number, width: number}} Zoom video dimensions */
@@ -441,6 +446,18 @@ document.onreadystatechange = async () => {
 				blinkAnimationToggle.addEventListener('change', event => {
 					quiztimerOptions.blinkAnimation = event.target.checked;
 					localStorage.setItem('blinkAnimation', JSON.stringify(quiztimerOptions.blinkAnimation));
+				});
+			}
+
+			// Add listener for bounce animation toggle
+			const bounceAnimationToggle = document.getElementById('bounceAnimationToggle');
+			if (bounceAnimationToggle) {
+				// Set initial state from options
+				bounceAnimationToggle.checked = quiztimerOptions.bounceAnimation;
+
+				bounceAnimationToggle.addEventListener('change', event => {
+					quiztimerOptions.bounceAnimation = event.target.checked;
+					localStorage.setItem('bounceAnimation', JSON.stringify(quiztimerOptions.bounceAnimation));
 				});
 			}
 
@@ -968,7 +985,8 @@ document.onreadystatechange = async () => {
 							gui.ctx,
 							timeLeft,
 							quiztimerOptions.pulseAnimation,
-							quiztimerOptions.shakeAnimation
+							quiztimerOptions.shakeAnimation,
+							quiztimerOptions.bounceAnimation
 						);
 						isDrawing = false;
 					}
@@ -1053,7 +1071,7 @@ document.onreadystatechange = async () => {
 		/**
 		 * Draws the timer display on the canvas and sends it to Zoom SDK.
 		 * Optimized with caching to reduce unnecessary SDK calls.
-		 * Handles state transitions with optional animations (pulse, shake).
+		 * Handles state transitions with optional animations (pulse, shake, bounce).
 		 * Applies transparency settings and manages image replacement on Zoom canvas.
 		 *
 		 * @param {HTMLCanvasElement} canvas - Canvas element to draw on
@@ -1061,9 +1079,10 @@ document.onreadystatechange = async () => {
 		 * @param {number} time - Time value to display
 		 * @param {boolean} [enablePulse=false] - Enable pulse animation on time changes
 		 * @param {boolean} [enableShake=false] - Enable shake animation on timeout
+		 * @param {boolean} [enableBounce=false] - Enable bounce/squash animation on time changes
 		 * @returns {Promise<void>}
 		 */
-		async function drawImage(canvas, ctx, time, enablePulse = false, enableShake = false) {
+		async function drawImage(canvas, ctx, time, enablePulse = false, enableShake = false, enableBounce = false) {
 			// Determine if visual content has changed
 			const currentColorState = getColorState(time);
 			const contentChanged = lastDrawnTime !== time || lastColorState !== currentColorState;
@@ -1112,6 +1131,17 @@ document.onreadystatechange = async () => {
 			// If only time changed and pulse is enabled, play pulse animation
 			if (timeChanged && enablePulse) {
 				await Animations.pulseTransition(canvas, ctx, time, animOptions);
+				prevImageId = animOptions.prevImageId;
+				lastDrawnTime = animOptions.lastDrawnTime;
+				lastColorState = animOptions.lastColorState;
+				return;
+			}
+
+			// If content changed (time tick, or a color-state change other than
+			// entering timeout — that's shake's job) and bounce is enabled, play
+			// bounce animation. Pulse takes priority over bounce when both are on.
+			if (contentChanged && !enteringTimeout && enableBounce) {
+				await Animations.bounceTransition(canvas, ctx, time, animOptions);
 				prevImageId = animOptions.prevImageId;
 				lastDrawnTime = animOptions.lastDrawnTime;
 				lastColorState = animOptions.lastColorState;
