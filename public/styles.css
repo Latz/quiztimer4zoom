@@ -130,21 +130,21 @@ legend.sr-only {
 /* Specific button styles */
 #btn_startStop {
 	width: 201px;
-	height: 100px;
+	height: 120px;
 	position: relative;
 	overflow: hidden;
-	font-size: 16px;
+	font-size: 19px;
 	padding: 0 16px;
 }
 
 #btn_continue,
 .progress-button {
 	width: 201px;
-	height: 20px;
+	height: 24px;
 	margin-top: 5px;
 	position: relative;
 	overflow: hidden;
-	font-size: 14px;
+	font-size: 17px;
 	padding: 0 16px;
 }
 
@@ -171,10 +171,10 @@ legend.sr-only {
 #btn_20sec,
 #btn_30sec {
 	width: 98px;
-	height: 20px;
+	height: 24px;
 	margin-top: 5px;
 	float: left;
-	font-size: 14px;
+	font-size: 17px;
 	padding: 0 12px;
 }
 
