@@ -1,15 +1,13 @@
 // Node.js v22+ implements the WebStorage API natively. Without --localstorage-file,
-// accessing globalThis.localStorage throws a SecurityError. Override it with a
-// safe in-memory stub so tests can run without the CLI flag.
-// jsdom environments provide their own working localStorage, so we skip them.
+// globalThis.localStorage throws a SecurityError (Node 22-24) or is undefined
+// (Node 25+), and that native global shadows jsdom's. Override it with a safe
+// in-memory stub whenever it is unusable; a working localStorage is left alone.
 
 let needsStub = false;
 try {
 	globalThis.localStorage.getItem('__vitest_probe__');
-} catch (e) {
-	if (e && e.name === 'SecurityError') {
-		needsStub = true;
-	}
+} catch {
+	needsStub = true;
 }
 
 if (needsStub) {

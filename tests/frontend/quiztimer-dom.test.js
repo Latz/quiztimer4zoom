@@ -350,4 +350,14 @@ describe('public/quiztimer-script.js — DOM integration', () => {
 			expect(document.getElementById('btn_darkmode').textContent).toBe('☀️');
 		});
 	});
+
+	describe('corrupt localStorage values', () => {
+		it('falls back to defaults and still initializes the GUI', async () => {
+			await loadScript({
+				localStorageSeed: { position: '{oops', boxSize: 'not json', colorsStandard: '{', darkMode: 'true' },
+			});
+			// dark mode is applied in init, so the script survived the bad values above
+			expect(document.body.classList.contains('dark-mode')).toBe(true);
+		});
+	});
 });

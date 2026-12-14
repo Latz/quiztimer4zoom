@@ -7,8 +7,24 @@
 // Load options from local storage or set defaults
 // --------------------------------------------------------------------------------
 
+/**
+ * Reads a JSON-encoded option from localStorage.
+ * Returns null on a missing key, corrupt JSON, or blocked storage, so a bad
+ * value falls back to its default instead of stopping the script from loading.
+ *
+ * @param {string} key - localStorage key
+ * @returns {*} Parsed value, or null
+ */
+function readOption(key) {
+	try {
+		return JSON.parse(localStorage.getItem(key));
+	} catch {
+		return null;
+	}
+}
+
 /** @type {string} Timer position on screen (posTopLeft, posTopRight, posBottomLeft, posBottomRight) */
-const position = JSON.parse(localStorage.getItem('position')) || 'posTopLeft';
+const position = readOption('position') || 'posTopLeft';
 
 /**
  * Box size bounds in pixels. Every draw sends an RGBA canvas readback over
@@ -29,43 +45,43 @@ function clampBoxSize(size) {
 }
 
 /** @type {number} Size of the timer display box in pixels */
-const boxSize = clampBoxSize(JSON.parse(localStorage.getItem('boxSize')) || 300);
+const boxSize = clampBoxSize(readOption('boxSize') || 300);
 
 /** @type {{number: string, background: string}} Standard state colors */
-const colorsStandard = JSON.parse(localStorage.getItem('colorsStandard')) || {
+const colorsStandard = readOption('colorsStandard') || {
 	number: '#000000',
 	background: '#ffffff',
 };
 
 /** @type {{number: string, background: string}} Warning state colors (when time <= 5 seconds) */
-const colorsWarning = JSON.parse(localStorage.getItem('colorsWarning')) || {
+const colorsWarning = readOption('colorsWarning') || {
 	number: '#000000',
 	background: '#ffff00',
 };
 
 /** @type {{number: string, background: string}} Timeout state colors (when time = 0) */
-const colorsTimeout = JSON.parse(localStorage.getItem('colorsTimeout')) || {
+const colorsTimeout = readOption('colorsTimeout') || {
 	number: '#000000',
 	background: '#ff0000',
 };
 
 /** @type {number} Text X position offset */
-const textX = JSON.parse(localStorage.getItem('textX')) || 0;
+const textX = readOption('textX') || 0;
 
 /** @type {number} Text Y position offset */
-const textY = JSON.parse(localStorage.getItem('textY')) || 0;
+const textY = readOption('textY') || 0;
 
 /** @type {number} Timer Y position on video canvas */
-const y = JSON.parse(localStorage.getItem('y')) || 0;
+const y = readOption('y') || 0;
 
 /** @type {number} Timer X position on video canvas */
-const x = JSON.parse(localStorage.getItem('x')) || 0;
+const x = readOption('x') || 0;
 
 /** @type {number} Background transparency percentage (0-100) */
-const backgroundTransparency = JSON.parse(localStorage.getItem('backgroundTransparency')) || 0;
+const backgroundTransparency = readOption('backgroundTransparency') || 0;
 
 /** @type {number} Number transparency percentage (0-100) */
-const numberTransparency = JSON.parse(localStorage.getItem('numberTransparency')) || 0;
+const numberTransparency = readOption('numberTransparency') || 0;
 
 /**
  * Converts a transparency percentage into a canvas alpha value.
@@ -80,16 +96,16 @@ function transparencyToAlpha(transparency) {
 }
 
 /** @type {boolean} Enable pulse animation on time changes */
-const pulseAnimation = JSON.parse(localStorage.getItem('pulseAnimation')) !== false; // Default to true
+const pulseAnimation = readOption('pulseAnimation') !== false; // Default to true
 
 /** @type {boolean} Enable shake animation on timeout */
-const shakeAnimation = JSON.parse(localStorage.getItem('shakeAnimation')) !== false; // Default to true
+const shakeAnimation = readOption('shakeAnimation') !== false; // Default to true
 
 /** @type {boolean} Enable blinking animation at timeout */
-const blinkAnimation = JSON.parse(localStorage.getItem('blinkAnimation')) !== false; // Default to true
+const blinkAnimation = readOption('blinkAnimation') !== false; // Default to true
 
 /** @type {boolean} Enable bounce/squash animation on time changes */
-const bounceAnimation = JSON.parse(localStorage.getItem('bounceAnimation')) === true; // Default to false
+const bounceAnimation = readOption('bounceAnimation') === true; // Default to false
 
 /**
  * @typedef {Object} QuiztimerOptions
@@ -200,7 +216,7 @@ document.onreadystatechange = async () => {
 		btnContinue.disabled = true;
 
 		// Initialize dark mode from localStorage
-		const savedDarkMode = localStorage.getItem('darkMode') === 'true';
+		const savedDarkMode = readOption('darkMode') === true;
 		if (savedDarkMode) {
 			document.body.classList.add('dark-mode');
 			const btnDarkmode = document.getElementById('btn_darkmode');
