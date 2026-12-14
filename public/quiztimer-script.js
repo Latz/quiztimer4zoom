@@ -163,7 +163,7 @@ document.onreadystatechange = async () => {
 		/** @type {number} Seconds remaining on timer */
 		let timeLeft = 0;
 
-		/** @type {number} Interval ID for timed reset */
+		/** @type {number} Timeout ID for timed reset */
 		let timedResetId;
 
 		/** @type {number} X position where text is drawn */
@@ -369,15 +369,26 @@ document.onreadystatechange = async () => {
 			const aboutBox = document.getElementById('aboutBox');
 			const btnAboutClose = document.getElementById('btn_aboutClose');
 
-			btnAboutClose.addEventListener('click', () => {
-				aboutBox.close();
-			});
+			const closeAboutBox = () => {
+				if (!aboutBox.open || aboutBox.classList.contains('closing')) return;
+				aboutBox.classList.add('closing');
+				aboutBox.addEventListener(
+					'transitionend',
+					() => {
+						aboutBox.classList.remove('closing');
+						aboutBox.close();
+					},
+					{ once: true }
+				);
+			};
+
+			btnAboutClose.addEventListener('click', closeAboutBox);
 
 			// Close dialog when clicking outside (on backdrop)
 			aboutBox.addEventListener('click', event => {
 				// Check if click was directly on the dialog (backdrop area)
 				if (event.target === aboutBox) {
-					aboutBox.close();
+					closeAboutBox();
 				}
 			});
 
@@ -755,7 +766,7 @@ document.onreadystatechange = async () => {
 				timerTimeoutId = null;
 			}
 			if (timedResetId) {
-				clearInterval(timedResetId);
+				clearTimeout(timedResetId);
 				timedResetId = null;
 			}
 
@@ -771,6 +782,7 @@ document.onreadystatechange = async () => {
 
 			const progressFill = btnContinue.querySelector('.progress-fill');
 			if (progressFill) {
+				progressFill.classList.remove('counting');
 				progressFill.style.width = '0%';
 			}
 
@@ -827,13 +839,14 @@ document.onreadystatechange = async () => {
 		 * @returns {Promise<void>}
 		 */
 		async function startTimer(gui) {
-			if (timedResetId) clearInterval(timedResetId); // User restarts timer before automatic reset is complete -> clear autommatic reset
+			if (timedResetId) clearTimeout(timedResetId); // User restarts timer before automatic reset is complete -> clear autommatic reset
 
 			state = running;
 			btnStartStop.innerText = 'Stop';
 
 			btnContinue.disabled = true;
 			const progressFill = btnContinue.querySelector('.progress-fill');
+			progressFill.classList.remove('counting');
 			progressFill.style.width = '0%';
 			btnContinue.classList.remove('active');
 
@@ -883,10 +896,11 @@ document.onreadystatechange = async () => {
 			btnContinue.disabled = true;
 
 			// Clear the interval to stop the timed reset
-			clearInterval(timedResetId);
+			clearTimeout(timedResetId);
 
 			// Reset the progress bar and remove dark state
 			const progressFill = btnContinue.querySelector('.progress-fill');
+			progressFill.classList.remove('counting');
 			progressFill.style.width = '0%';
 			btnContinue.classList.remove('active');
 
@@ -902,25 +916,24 @@ document.onreadystatechange = async () => {
 		 */
 		function timedReset(gui) {
 			const progressFill = btnContinue.querySelector('.progress-fill');
+			// Shrink the bar via CSS transition instead of per-tick style writes
+			progressFill.classList.remove('counting');
 			progressFill.style.width = '100%';
-			let width = 100;
-			timedResetId = setInterval(() => {
-				width -= 2;
-				progressFill.style.width = width + '%';
-				if (width <= 0) {
-					clearInterval(timedResetId);
-					progressFill.style.width = '0%';
-					// Disable the continue button after countdown completes
-					btnContinue.disabled = true;
-					recalcPosX(duration);
-					if (!isDrawing) {
-						isDrawing = true;
-						drawImage(gui.canvas, gui.ctx, duration).then(() => {
-							isDrawing = false;
-						});
-					}
+			void progressFill.offsetWidth; // force reflow so the transition starts from 100%
+			progressFill.classList.add('counting');
+			progressFill.style.width = '0%';
+			timedResetId = setTimeout(() => {
+				progressFill.classList.remove('counting');
+				// Disable the continue button after countdown completes
+				btnContinue.disabled = true;
+				recalcPosX(duration);
+				if (!isDrawing) {
+					isDrawing = true;
+					drawImage(gui.canvas, gui.ctx, duration).then(() => {
+						isDrawing = false;
+					});
 				}
-			}, 50);
+			}, 2500);
 		}
 		/** @type {boolean} Flag to prevent concurrent drawImage calls */
 		let isDrawing = false;

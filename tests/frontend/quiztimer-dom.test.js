@@ -256,7 +256,7 @@ describe('public/quiztimer-script.js — DOM integration', () => {
 			document.getElementById('btn_startStop').click(); // stop -> starts timedReset
 			await vi.advanceTimersByTimeAsync(0);
 
-			// timedReset ticks every 50ms from width=100 down to 0 (~2500ms)
+			// timedReset fires once after 2500ms (bar shrinks via CSS transition)
 			await vi.advanceTimersByTimeAsync(2600);
 			expect(document.getElementById('btn_continue').disabled).toBe(true);
 		});
