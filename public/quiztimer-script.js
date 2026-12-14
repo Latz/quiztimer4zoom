@@ -511,9 +511,11 @@ document.onreadystatechange = async () => {
 			duration = time;
 			if (!isDrawing) {
 				isDrawing = true;
-				drawImage(gui.canvas, gui.ctx, duration).then(() => {
-					isDrawing = false;
-				});
+				drawImage(gui.canvas, gui.ctx, duration)
+					.catch(error => console.warn('Timer draw failed:', error))
+					.finally(() => {
+						isDrawing = false;
+					});
 			}
 		}
 		/**
@@ -553,7 +555,7 @@ document.onreadystatechange = async () => {
 			invalidateCache();
 			if (!isDrawing) {
 				isDrawing = true;
-				await drawImage(gui.canvas, gui.ctx, duration);
+				await drawImage(gui.canvas, gui.ctx, duration).catch(error => console.warn('Timer draw failed:', error));
 				isDrawing = false;
 			}
 			quiztimerOptions.position = position;
@@ -566,11 +568,12 @@ document.onreadystatechange = async () => {
 		 * Configures video dimensions, runs rendering context on camera view, and adds event listeners.
 		 *
 		 * @param {{canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D}} gui - GUI object with canvas and context
+		 * @param {boolean} [isRetry=false] - True on the single retry after a failed runRenderingContext
 		 * @returns {Promise<void>}
 		 * @example
 		 * await initZoomSdk(gui);
 		 */
-		async function initZoomSdk(gui) {
+		async function initZoomSdk(gui, isRetry = false) {
 			// Initialize the Zoom SDK with the given capabilities
 			const configResult = await zoomSdk.config({
 				version: '0.16.19',
@@ -603,6 +606,13 @@ document.onreadystatechange = async () => {
 			}
 			videoSize = { height: renderTarget.height, width: renderTarget.width };
 
+			// Register before runRenderingContext: if the camera is off at startup the
+			// context fails, and turning the camera on must still bring the timer back.
+			if (!listenersRegistered) {
+				addEventListeners(gui);
+				listenersRegistered = true;
+			}
+
 			// Run the rendering context with the given view
 			zoomSdk
 				.runRenderingContext({
@@ -617,8 +627,14 @@ document.onreadystatechange = async () => {
 					// Zoom can reject or silently drop a frame sent right after the
 					// context starts, so paint the idle timer once more.
 					// shortcut: fixed delay, there is no "ready for frames" signal; raise it if the timer still goes missing
-					setTimeout(() => {
-						if (state !== stop || isDrawing) return;
+					let repaintAttempts = 0;
+					const repaint = () => {
+						if (state !== stop) return;
+						// A draw in flight may be the very frame Zoom drops, so wait for it instead of skipping
+						if (isDrawing) {
+							if (++repaintAttempts < 10) setTimeout(repaint, 250);
+							return;
+						}
 						invalidateCache();
 						isDrawing = true;
 						drawImage(gui.canvas, gui.ctx, duration)
@@ -626,15 +642,20 @@ document.onreadystatechange = async () => {
 							.finally(() => {
 								isDrawing = false;
 							});
-					}, 500);
-					if (!listenersRegistered) {
-						addEventListeners(gui);
-						listenersRegistered = true;
-					}
+					};
+					setTimeout(repaint, 500);
 				})
-				.catch(async error => {
-					// Log the error
+				.catch(error => {
 					console.error('Zoom rendering context error:', error);
+					// A context left open by a crashed or reloaded page blocks a new one: close it and retry once
+					if (isRetry) return;
+					zoomSdk
+						.closeRenderingContext()
+						.catch(() => {})
+						.then(() => {
+							renderingContextActive = false;
+							initZoomSdk(gui, true);
+						});
 				});
 		} // initZoomSdk
 
@@ -945,9 +966,11 @@ document.onreadystatechange = async () => {
 				recalcPosX(duration);
 				if (!isDrawing) {
 					isDrawing = true;
-					drawImage(gui.canvas, gui.ctx, duration).then(() => {
-						isDrawing = false;
-					});
+					drawImage(gui.canvas, gui.ctx, duration)
+						.catch(error => console.warn('Timer draw failed:', error))
+						.finally(() => {
+							isDrawing = false;
+						});
 				}
 			}, 2500);
 		}
@@ -982,9 +1005,11 @@ document.onreadystatechange = async () => {
 
 			// Initial draw with async handling
 			isDrawing = true;
-			drawImage(gui.canvas, gui.ctx, timeLeft).then(() => {
-				isDrawing = false;
-			});
+			drawImage(gui.canvas, gui.ctx, timeLeft)
+				.catch(error => console.warn('Timer draw failed:', error))
+				.finally(() => {
+					isDrawing = false;
+				});
 
 			// Start the timing loop
 			scheduleTimerUpdate(duration, gui);
@@ -1025,6 +1050,7 @@ document.onreadystatechange = async () => {
 					if (!isDrawing) {
 						lastDisplayedTime = newTimeLeft;
 						isDrawing = true;
+						// A rejected frame must not stop the countdown loop or leave the draw lock held
 						await drawImage(
 							gui.canvas,
 							gui.ctx,
@@ -1032,7 +1058,7 @@ document.onreadystatechange = async () => {
 							quiztimerOptions.pulseAnimation,
 							quiztimerOptions.shakeAnimation,
 							quiztimerOptions.bounceAnimation
-						);
+						).catch(error => console.warn('Timer draw failed:', error));
 						isDrawing = false;
 					}
 				}
@@ -1062,11 +1088,13 @@ document.onreadystatechange = async () => {
 							getColorsForState,
 						};
 
-						Animations.blinkAtTimeout(gui.canvas, gui.ctx, 0, animOptions).then(() => {
-							prevImageId = animOptions.prevImageId;
-							isDrawing = false;
-							timedReset(gui);
-						});
+						Animations.blinkAtTimeout(gui.canvas, gui.ctx, 0, animOptions)
+							.catch(error => console.warn('Blink animation failed:', error))
+							.finally(() => {
+								prevImageId = animOptions.prevImageId;
+								isDrawing = false;
+								timedReset(gui);
+							});
 					} else {
 						timedReset(gui);
 					}
@@ -1217,8 +1245,6 @@ document.onreadystatechange = async () => {
 
 			// Cache the image data
 			cachedImageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-			lastDrawnTime = time;
-			lastColorState = currentColorState;
 
 			//---------------------------------------------------------------
 			const x = quiztimerOptions.x;
@@ -1236,6 +1262,9 @@ document.onreadystatechange = async () => {
 					y,
 				});
 				prevImageId = drawResult.imageId;
+				// Mark as shown only once Zoom accepted it, so a failed frame is redrawn next time
+				lastDrawnTime = time;
+				lastColorState = currentColorState;
 			} else {
 				// For subsequent draws, just draw new image - SDK will handle replacing the old one
 				// Don't clear, just draw on top with the same zIndex
@@ -1250,6 +1279,8 @@ document.onreadystatechange = async () => {
 				zoomSdk.clearImage({ imageId: prevImageId }).catch(() => {}); // Fire and forget after new one is ready
 
 				prevImageId = drawResult.imageId;
+				lastDrawnTime = time;
+				lastColorState = currentColorState;
 			}
 		}
 
@@ -1364,9 +1395,11 @@ document.onreadystatechange = async () => {
 			// Update the timer display in the video immediately
 			if (!isDrawing && state === stop) {
 				isDrawing = true;
-				drawImage(gui.canvas, gui.ctx, duration).then(() => {
-					isDrawing = false;
-				});
+				drawImage(gui.canvas, gui.ctx, duration)
+					.catch(error => console.warn('Timer draw failed:', error))
+					.finally(() => {
+						isDrawing = false;
+					});
 			}
 		});
 
@@ -1383,9 +1416,11 @@ document.onreadystatechange = async () => {
 			// Update the timer display in the video immediately
 			if (!isDrawing && state === stop) {
 				isDrawing = true;
-				drawImage(gui.canvas, gui.ctx, duration).then(() => {
-					isDrawing = false;
-				});
+				drawImage(gui.canvas, gui.ctx, duration)
+					.catch(error => console.warn('Timer draw failed:', error))
+					.finally(() => {
+						isDrawing = false;
+					});
 			}
 		});
 

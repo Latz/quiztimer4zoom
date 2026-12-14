@@ -217,6 +217,65 @@ describe('public/quiztimer-script.js — DOM integration', () => {
 		expect(drawImage).toHaveBeenCalledTimes(2);
 	});
 
+	describe('keeping the timer visible in the video', () => {
+		// loadScript() replaces zoomSdk, so the rendering-context mock is patched in config(),
+		// which the script awaits before calling runRenderingContext.
+		async function loadWithContext(runRenderingContext) {
+			vi.clearAllTimers();
+			const realLoad = loadScript({ drawImage: vi.fn(() => Promise.resolve({ imageId: 'img-id' })) });
+			const sdk = globalThis.zoomSdk;
+			sdk.runRenderingContext = runRenderingContext;
+			await realLoad;
+			await vi.advanceTimersByTimeAsync(600);
+			return sdk;
+		}
+
+		it('closes a stale rendering context and retries once', async () => {
+			const run = vi
+				.fn(() => Promise.resolve())
+				.mockImplementationOnce(() => Promise.reject(new Error('The app already called render Js-api first')));
+			const sdk = await loadWithContext(run);
+			expect(run).toHaveBeenCalledTimes(2);
+			expect(sdk.closeRenderingContext).toHaveBeenCalled();
+			expect(sdk.drawImage).toHaveBeenCalled();
+		});
+
+		it('does not retry more than once', async () => {
+			const run = vi.fn(() => Promise.reject(new Error('camera off')));
+			await loadWithContext(run);
+			expect(run).toHaveBeenCalledTimes(2);
+		});
+
+		it('shows the timer when the camera is turned on after starting with it off', async () => {
+			const run = vi
+				.fn(() => Promise.resolve())
+				.mockImplementationOnce(() => Promise.reject(new Error('camera off')))
+				.mockImplementationOnce(() => Promise.reject(new Error('camera off')));
+			const sdk = await loadWithContext(run);
+			expect(sdk.drawImage).not.toHaveBeenCalled();
+
+			const [, onMediaChange] = sdk.addEventListener.mock.calls.find(([name]) => name === 'onMyMediaChange');
+			onMediaChange({ media: { video: { state: true } } });
+			await vi.advanceTimersByTimeAsync(600);
+			expect(sdk.drawImage).toHaveBeenCalled();
+		});
+
+		it('resends a frame that Zoom rejected instead of treating it as shown', async () => {
+			const sdk = await loadWithContext(vi.fn(() => Promise.resolve()));
+			const sent = sdk.drawImage.mock.calls.length;
+			sdk.drawImage.mockImplementationOnce(() => Promise.reject(new Error('dropped')));
+
+			// The duration buttons redraw without clearing the cache, so a "30" wrongly
+			// marked as shown (or a draw lock left held) would skip the second click.
+			const btn30 = document.getElementById('btn_30sec');
+			btn30.click();
+			await vi.advanceTimersByTimeAsync(0);
+			btn30.click();
+			await vi.advanceTimersByTimeAsync(0);
+			expect(sdk.drawImage.mock.calls.length).toBe(sent + 2);
+		});
+	});
+
 	describe('timer countdown', () => {
 		it('running the timer to completion draws every color state and resets', async () => {
 			document.getElementById('btn_startStop').click();
