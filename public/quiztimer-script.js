@@ -647,6 +647,8 @@ document.onreadystatechange = async () => {
 				})
 				.catch(error => {
 					console.error('Zoom rendering context error:', error);
+					// Video paused: retrying now fails too; the camera-on event restarts drawing when it resumes
+					if (/video is not sending/i.test(error?.message)) return;
 					// A context left open by a crashed or reloaded page blocks a new one: close it and retry once
 					if (isRetry) return;
 					zoomSdk
@@ -672,14 +674,12 @@ document.onreadystatechange = async () => {
 				const videoOn = event?.media?.video?.state;
 				if (videoOn === false) {
 					if (!renderingContextActive) return;
-					zoomSdk
-						.closeRenderingContext()
-						.then(() => {
-							renderingContextActive = false;
-						})
-						.catch(error => {
-							console.error('Error closing rendering context:', error);
-						});
+					// Zoom ends the session itself when video stops sending, so a failed close
+					// still means it is gone; the flag must clear or camera-on never restarts drawing.
+					renderingContextActive = false;
+					zoomSdk.closeRenderingContext().catch(error => {
+						console.warn('Rendering context already closed:', error);
+					});
 				} else if (videoOn && !renderingContextActive) {
 					initZoomSdk(gui);
 				}

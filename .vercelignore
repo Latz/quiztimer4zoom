@@ -6,11 +6,11 @@ auth.thml
 
 # Documentation and debug screenshots — not needed at runtime.
 # Listed explicitly so public/images/* (served by the app) is never excluded.
-docs/
-images/
-error1.png
-error2.png
-start.png
+/docs/
+/images/
+/error1.png
+/error2.png
+/start.png
 
 # Tests and test tooling
 tests/

@@ -260,6 +260,40 @@ describe('public/quiztimer-script.js — DOM integration', () => {
 			expect(sdk.drawImage).toHaveBeenCalled();
 		});
 
+		const mediaHandler = sdk => sdk.addEventListener.mock.calls.find(([name]) => name === 'onMyMediaChange')[1];
+
+		it('restarts drawing after Zoom ended the session itself while video was paused', async () => {
+			const run = vi.fn(() => Promise.resolve());
+			const sdk = await loadWithContext(run);
+			// Zoom already tore the session down, so closing it fails
+			sdk.closeRenderingContext.mockImplementation(() =>
+				Promise.reject(new Error('The app needs to call render Js-api first.'))
+			);
+			const onMediaChange = mediaHandler(sdk);
+			onMediaChange({ media: { video: { state: false } } });
+			await vi.advanceTimersByTimeAsync(0);
+			const drawsBefore = sdk.drawImage.mock.calls.length;
+
+			onMediaChange({ media: { video: { state: true } } });
+			await vi.advanceTimersByTimeAsync(600);
+			expect(run).toHaveBeenCalledTimes(2);
+			expect(sdk.drawImage.mock.calls.length).toBeGreaterThan(drawsBefore);
+		});
+
+		it('waits for video to resume instead of retrying when video is not sending', async () => {
+			const run = vi
+				.fn(() => Promise.resolve())
+				.mockImplementationOnce(() => Promise.reject(new Error('Video is not sending.')));
+			const sdk = await loadWithContext(run);
+			expect(run).toHaveBeenCalledTimes(1);
+			expect(sdk.closeRenderingContext).not.toHaveBeenCalled();
+
+			mediaHandler(sdk)({ media: { video: { state: true } } });
+			await vi.advanceTimersByTimeAsync(600);
+			expect(run).toHaveBeenCalledTimes(2);
+			expect(sdk.drawImage).toHaveBeenCalled();
+		});
+
 		it('resends a frame that Zoom rejected instead of treating it as shown', async () => {
 			const sdk = await loadWithContext(vi.fn(() => Promise.resolve()));
 			const sent = sdk.drawImage.mock.calls.length;
