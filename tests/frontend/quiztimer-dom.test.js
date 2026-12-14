@@ -294,6 +294,59 @@ describe('public/quiztimer-script.js — DOM integration', () => {
 			expect(sdk.drawImage).toHaveBeenCalled();
 		});
 
+		it('keeps retrying while video is not sending, without any camera event', async () => {
+			const notSending = () => Promise.reject(new Error('Video is not sending.'));
+			const run = vi
+				.fn(() => Promise.resolve())
+				.mockImplementationOnce(notSending)
+				.mockImplementationOnce(notSending);
+			const sdk = await loadWithContext(run);
+			expect(sdk.drawImage).not.toHaveBeenCalled();
+
+			await vi.advanceTimersByTimeAsync(5000); // second attempt, still not sending
+			expect(run).toHaveBeenCalledTimes(2);
+			await vi.advanceTimersByTimeAsync(5600); // third attempt succeeds and draws
+			expect(run).toHaveBeenCalledTimes(3);
+			expect(sdk.drawImage).toHaveBeenCalled();
+		});
+
+		it('stops retrying once the camera is turned off', async () => {
+			const run = vi.fn(() => Promise.reject(new Error('Video is not sending.')));
+			const sdk = await loadWithContext(run);
+			mediaHandler(sdk)({ media: { video: { state: false } } });
+			await vi.advanceTimersByTimeAsync(20000);
+			expect(run).toHaveBeenCalledTimes(1);
+		});
+
+		it('leaves the rendering context alone in the off-screen camera instance', async () => {
+			vi.clearAllTimers();
+			const load = loadScript();
+			const sdk = globalThis.zoomSdk;
+			sdk.config = vi.fn(() =>
+				Promise.resolve({ runningContext: 'inCamera', media: { renderTarget: { height: 350, width: 322 } } })
+			);
+			await load;
+			await vi.advanceTimersByTimeAsync(30000);
+			expect(sdk.runRenderingContext).not.toHaveBeenCalled();
+			expect(sdk.closeRenderingContext).not.toHaveBeenCalled();
+			expect(sdk.drawImage).not.toHaveBeenCalled();
+		});
+
+		it('re-sends the idle timer periodically in case Zoom dropped it silently', async () => {
+			const sdk = await loadWithContext(vi.fn(() => Promise.resolve()));
+			const sent = sdk.drawImage.mock.calls.length;
+			await vi.advanceTimersByTimeAsync(10000);
+			expect(sdk.drawImage.mock.calls.length).toBe(sent + 1);
+		});
+
+		it('restarts the rendering context when the idle refresh fails', async () => {
+			const run = vi.fn(() => Promise.resolve());
+			const sdk = await loadWithContext(run);
+			sdk.drawImage.mockImplementationOnce(() => Promise.reject(new Error('[api:drawImage]')));
+			await vi.advanceTimersByTimeAsync(10000);
+			expect(run).toHaveBeenCalledTimes(2);
+		});
+
 		it('resends a frame that Zoom rejected instead of treating it as shown', async () => {
 			const sdk = await loadWithContext(vi.fn(() => Promise.resolve()));
 			const sent = sdk.drawImage.mock.calls.length;

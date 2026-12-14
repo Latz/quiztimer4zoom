@@ -161,6 +161,12 @@ document.onreadystatechange = async () => {
 		/** @type {boolean} Whether a Zoom rendering context is currently active */
 		let renderingContextActive = false;
 
+		/** @type {number} How often the idle timer is re-sent to Zoom (each send is boxSize² × 4 bytes) */
+		const IDLE_REFRESH_MS = 10000;
+
+		/** @type {number|undefined} Timeout ID for the next rendering-context attempt while video is not sending */
+		let videoRetryId;
+
 		/** @type {boolean} Whether Zoom SDK event listeners have already been registered */
 		let listenersRegistered = false;
 
@@ -238,7 +244,7 @@ document.onreadystatechange = async () => {
 		// (Zoom's native client rejects a new runRenderingContext call otherwise
 		// with "The app already called render Js-api first").
 		window.addEventListener('pagehide', () => {
-			zoomSdk.closeRenderingContext().catch(() => {});
+			if (renderingContextActive) zoomSdk.closeRenderingContext().catch(() => {});
 		});
 
 		await initZoomSdk(gui);
@@ -596,6 +602,11 @@ document.onreadystatechange = async () => {
 				},
 			});
 
+			// In camera mode Zoom loads this page a second time, off-screen, to render the
+			// camera feed. That instance must not start or close the rendering context:
+			// doing so tears down the very session it runs in, and the timer flickers.
+			if (configResult?.runningContext === 'inCamera') return;
+
 			// Get the video size from the config result. Some clients/contexts
 			// return a config without media.renderTarget; bail out with a clear
 			// message instead of throwing deep inside initialization.
@@ -647,8 +658,14 @@ document.onreadystatechange = async () => {
 				})
 				.catch(error => {
 					console.error('Zoom rendering context error:', error);
-					// Video paused: retrying now fails too; the camera-on event restarts drawing when it resumes
-					if (/video is not sending/i.test(error?.message)) return;
+					// Video paused with the camera still on: Zoom sends no event when sending resumes, so poll
+					if (/video is not sending/i.test(error?.message)) {
+						clearTimeout(videoRetryId);
+						videoRetryId = setTimeout(() => {
+							if (!renderingContextActive) initZoomSdk(gui);
+						}, 5000);
+						return;
+					}
 					// A context left open by a crashed or reloaded page blocks a new one: close it and retry once
 					if (isRetry) return;
 					zoomSdk
@@ -672,6 +689,8 @@ document.onreadystatechange = async () => {
 			// re-establish it when the camera comes back on.
 			zoomSdk.addEventListener('onMyMediaChange', event => {
 				const videoOn = event?.media?.video?.state;
+				// Camera on/off takes over from any pending "video not sending" poll
+				if (videoOn !== undefined) clearTimeout(videoRetryId);
 				if (videoOn === false) {
 					if (!renderingContextActive) return;
 					// Zoom ends the session itself when video stops sending, so a failed close
@@ -684,6 +703,25 @@ document.onreadystatechange = async () => {
 					initZoomSdk(gui);
 				}
 			});
+
+			// Zoom can drop the overlay while idle without any event or error, so
+			// re-send the idle frame periodically; a failed send means the session
+			// is gone, so start a new one.
+			setInterval(() => {
+				if (!renderingContextActive || state !== stop || isDrawing) return;
+				const shownTime = lastDrawnTime ?? duration;
+				invalidateCache();
+				isDrawing = true;
+				drawImage(gui.canvas, gui.ctx, shownTime)
+					.catch(error => {
+						console.warn('Timer refresh failed, restarting rendering context:', error);
+						renderingContextActive = false;
+						initZoomSdk(gui);
+					})
+					.finally(() => {
+						isDrawing = false;
+					});
+			}, IDLE_REFRESH_MS);
 		} // addEventListeners
 
 		/**
