@@ -5,6 +5,7 @@
 	"type": "module",
 	"scripts": {
 		"dev": "node api/index.js",
+		"tunnel": "bin/dev-tunnel.sh",
 		"start": "node api/index.js",
 		"test": "vitest run",
 		"test:watch": "vitest",
