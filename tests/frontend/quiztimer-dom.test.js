@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // Animations are used inside the script — mock them to avoid SDK calls.
 // quiztimer-script.js references the bare `Animations` global (set by
@@ -330,6 +330,33 @@ describe('public/quiztimer-script.js — DOM integration', () => {
 			expect(sdk.runRenderingContext).not.toHaveBeenCalled();
 			expect(sdk.closeRenderingContext).not.toHaveBeenCalled();
 			expect(sdk.drawImage).not.toHaveBeenCalled();
+		});
+
+		describe('console noise', () => {
+			let debug, warn, error;
+			beforeEach(() => {
+				debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+				warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+				error = vi.spyOn(console, 'error').mockImplementation(() => {});
+			});
+			afterEach(() => vi.restoreAllMocks());
+
+			it('logs expected Zoom conditions at debug level only', async () => {
+				const notSending = new Error('Video is not sending.');
+				await loadWithContext(vi.fn(() => Promise.reject(notSending)));
+				expect(debug).toHaveBeenCalledWith(expect.any(String), notSending);
+				expect(warn).not.toHaveBeenCalledWith(expect.any(String), notSending);
+				expect(error).not.toHaveBeenCalledWith(expect.any(String), notSending);
+			});
+
+			it('still warns about unexpected failures', async () => {
+				const sdk = await loadWithContext(vi.fn(() => Promise.resolve()));
+				const boom = new Error('boom');
+				sdk.drawImage.mockImplementationOnce(() => Promise.reject(boom));
+				document.getElementById('btn_30sec').click();
+				await vi.advanceTimersByTimeAsync(0);
+				expect(warn).toHaveBeenCalledWith(expect.any(String), boom);
+			});
 		});
 
 		it('re-sends the idle timer periodically in case Zoom dropped it silently', async () => {

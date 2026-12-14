@@ -23,6 +23,20 @@ function readOption(key) {
 	}
 }
 
+// Zoom conditions the app recovers from by itself (video paused, session ended by Zoom):
+// log them at debug level so they don't show up as errors; anything else stays a warning.
+const EXPECTED_ZOOM_ERROR = /video is not sending|zoom client encountered an error|needs to call render js-api first/i;
+
+/**
+ * Logs a failed Zoom SDK call, quietly if it is an expected, self-healing condition.
+ *
+ * @param {string} context - What was being attempted
+ * @param {*} error - The rejection reason
+ */
+function logZoomError(context, error) {
+	(EXPECTED_ZOOM_ERROR.test(error?.message) ? console.debug : console.warn)(context, error);
+}
+
 /** @type {string} Timer position on screen (posTopLeft, posTopRight, posBottomLeft, posBottomRight) */
 const position = readOption('position') || 'posTopLeft';
 
@@ -518,7 +532,7 @@ document.onreadystatechange = async () => {
 			if (!isDrawing) {
 				isDrawing = true;
 				drawImage(gui.canvas, gui.ctx, duration)
-					.catch(error => console.warn('Timer draw failed:', error))
+					.catch(error => logZoomError('Timer draw failed:', error))
 					.finally(() => {
 						isDrawing = false;
 					});
@@ -561,7 +575,7 @@ document.onreadystatechange = async () => {
 			invalidateCache();
 			if (!isDrawing) {
 				isDrawing = true;
-				await drawImage(gui.canvas, gui.ctx, duration).catch(error => console.warn('Timer draw failed:', error));
+				await drawImage(gui.canvas, gui.ctx, duration).catch(error => logZoomError('Timer draw failed:', error));
 				isDrawing = false;
 			}
 			quiztimerOptions.position = position;
@@ -649,7 +663,7 @@ document.onreadystatechange = async () => {
 						invalidateCache();
 						isDrawing = true;
 						drawImage(gui.canvas, gui.ctx, duration)
-							.catch(error => console.warn('Initial timer draw failed:', error))
+							.catch(error => logZoomError('Initial timer draw failed:', error))
 							.finally(() => {
 								isDrawing = false;
 							});
@@ -657,7 +671,7 @@ document.onreadystatechange = async () => {
 					setTimeout(repaint, 500);
 				})
 				.catch(error => {
-					console.error('Zoom rendering context error:', error);
+					logZoomError('Zoom rendering context error:', error);
 					// Video paused with the camera still on: Zoom sends no event when sending resumes, so poll
 					if (/video is not sending/i.test(error?.message)) {
 						clearTimeout(videoRetryId);
@@ -697,7 +711,7 @@ document.onreadystatechange = async () => {
 					// still means it is gone; the flag must clear or camera-on never restarts drawing.
 					renderingContextActive = false;
 					zoomSdk.closeRenderingContext().catch(error => {
-						console.warn('Rendering context already closed:', error);
+						logZoomError('Rendering context already closed:', error);
 					});
 				} else if (videoOn && !renderingContextActive) {
 					initZoomSdk(gui);
@@ -714,7 +728,7 @@ document.onreadystatechange = async () => {
 				isDrawing = true;
 				drawImage(gui.canvas, gui.ctx, shownTime)
 					.catch(error => {
-						console.warn('Timer refresh failed, restarting rendering context:', error);
+						logZoomError('Timer refresh failed, restarting rendering context:', error);
 						renderingContextActive = false;
 						initZoomSdk(gui);
 					})
@@ -824,7 +838,7 @@ document.onreadystatechange = async () => {
 
 			// Invalidate cache and draw initial time
 			invalidateCache();
-			drawImage(gui.canvas, gui.ctx, duration).catch(error => console.warn('Timer draw failed:', error));
+			drawImage(gui.canvas, gui.ctx, duration).catch(error => logZoomError('Timer draw failed:', error));
 		}
 
 		/**
@@ -872,7 +886,7 @@ document.onreadystatechange = async () => {
 					initZoomSdk(gui);
 				})
 				.catch(error => {
-					console.error('Error closing rendering context:', error);
+					logZoomError('Error closing rendering context:', error);
 					// Attempt to reinitialize anyway
 					renderingContextActive = false;
 					initZoomSdk(gui);
@@ -1005,7 +1019,7 @@ document.onreadystatechange = async () => {
 				if (!isDrawing) {
 					isDrawing = true;
 					drawImage(gui.canvas, gui.ctx, duration)
-						.catch(error => console.warn('Timer draw failed:', error))
+						.catch(error => logZoomError('Timer draw failed:', error))
 						.finally(() => {
 							isDrawing = false;
 						});
@@ -1044,7 +1058,7 @@ document.onreadystatechange = async () => {
 			// Initial draw with async handling
 			isDrawing = true;
 			drawImage(gui.canvas, gui.ctx, timeLeft)
-				.catch(error => console.warn('Timer draw failed:', error))
+				.catch(error => logZoomError('Timer draw failed:', error))
 				.finally(() => {
 					isDrawing = false;
 				});
@@ -1096,7 +1110,7 @@ document.onreadystatechange = async () => {
 							quiztimerOptions.pulseAnimation,
 							quiztimerOptions.shakeAnimation,
 							quiztimerOptions.bounceAnimation
-						).catch(error => console.warn('Timer draw failed:', error));
+						).catch(error => logZoomError('Timer draw failed:', error));
 						isDrawing = false;
 					}
 				}
@@ -1127,7 +1141,7 @@ document.onreadystatechange = async () => {
 						};
 
 						Animations.blinkAtTimeout(gui.canvas, gui.ctx, 0, animOptions)
-							.catch(error => console.warn('Blink animation failed:', error))
+							.catch(error => logZoomError('Blink animation failed:', error))
 							.finally(() => {
 								prevImageId = animOptions.prevImageId;
 								isDrawing = false;
@@ -1434,7 +1448,7 @@ document.onreadystatechange = async () => {
 			if (!isDrawing && state === stop) {
 				isDrawing = true;
 				drawImage(gui.canvas, gui.ctx, duration)
-					.catch(error => console.warn('Timer draw failed:', error))
+					.catch(error => logZoomError('Timer draw failed:', error))
 					.finally(() => {
 						isDrawing = false;
 					});
@@ -1455,7 +1469,7 @@ document.onreadystatechange = async () => {
 			if (!isDrawing && state === stop) {
 				isDrawing = true;
 				drawImage(gui.canvas, gui.ctx, duration)
-					.catch(error => console.warn('Timer draw failed:', error))
+					.catch(error => logZoomError('Timer draw failed:', error))
 					.finally(() => {
 						isDrawing = false;
 					});
