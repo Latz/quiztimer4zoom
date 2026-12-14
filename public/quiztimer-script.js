@@ -587,6 +587,19 @@ document.onreadystatechange = async () => {
 					await zoomSdk.getRunningContext();
 					// Initialize the timer
 					initCanvas(gui);
+					// Zoom can reject or silently drop a frame sent right after the
+					// context starts, so paint the idle timer once more.
+					// shortcut: fixed delay, there is no "ready for frames" signal; raise it if the timer still goes missing
+					setTimeout(() => {
+						if (state !== stop || isDrawing) return;
+						invalidateCache();
+						isDrawing = true;
+						drawImage(gui.canvas, gui.ctx, duration)
+							.catch(error => console.warn('Initial timer draw failed:', error))
+							.finally(() => {
+								isDrawing = false;
+							});
+					}, 500);
 					if (!listenersRegistered) {
 						addEventListeners(gui);
 						listenersRegistered = true;
@@ -725,7 +738,7 @@ document.onreadystatechange = async () => {
 
 			// Invalidate cache and draw initial time
 			invalidateCache();
-			drawImage(gui.canvas, gui.ctx, duration);
+			drawImage(gui.canvas, gui.ctx, duration).catch(error => console.warn('Timer draw failed:', error));
 		}
 
 		/**

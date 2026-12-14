@@ -75,7 +75,7 @@ function buildDom() {
 	`;
 }
 
-async function loadScript({ localStorageSeed } = {}) {
+async function loadScript({ localStorageSeed, drawImage } = {}) {
 	vi.resetModules();
 
 	// Provide zoomSdk global (quiztimer-script.js reads it as a bare global)
@@ -84,7 +84,7 @@ async function loadScript({ localStorageSeed } = {}) {
 		runRenderingContext: vi.fn(() => Promise.resolve()),
 		closeRenderingContext: vi.fn(() => Promise.resolve()),
 		getRunningContext: vi.fn(() => Promise.resolve({ context: 'inMainClient' })),
-		drawImage: vi.fn(() => Promise.resolve('img-id')),
+		drawImage: drawImage ?? vi.fn(() => Promise.resolve('img-id')),
 		clearImage: vi.fn(() => Promise.resolve()),
 		addEventListener: vi.fn(),
 		removeEventListener: vi.fn(),
@@ -205,6 +205,16 @@ describe('public/quiztimer-script.js — DOM integration', () => {
 				expect(JSON.parse(localStorage.getItem('position'))).toBe(position);
 			},
 		);
+	});
+
+	it('repaints the timer when Zoom loses the very first frame', async () => {
+		const drawImage = vi
+			.fn(() => Promise.resolve({ imageId: 'img-id' }))
+			.mockImplementationOnce(() => Promise.reject(new Error('not ready')));
+		vi.clearAllTimers(); // earlier tests leave timers that draw through the shared zoomSdk global
+		await loadScript({ drawImage });
+		await vi.advanceTimersByTimeAsync(500);
+		expect(drawImage).toHaveBeenCalledTimes(2);
 	});
 
 	describe('timer countdown', () => {

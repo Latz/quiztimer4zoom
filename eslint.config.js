@@ -1,5 +1,6 @@
 import js from '@eslint/js';
 import security from 'eslint-plugin-security';
+import globals from 'globals';
 
 export default [
   {
@@ -32,6 +33,22 @@ export default [
       'no-eval': 'error',
       'no-implied-eval': 'error',
       'no-new-func': 'error'
+    }
+  },
+  {
+    files: ['public/**/*.js', 'tests/frontend/**/*.js'],
+    languageOptions: {
+      globals: globals.browser
+    }
+  },
+  {
+    // provided by the <script> tags that load before it
+    files: ['public/quiztimer-script.js'],
+    languageOptions: {
+      globals: {
+        zoomSdk: 'readonly',
+        Animations: 'readonly'
+      }
     }
   }
 ];
